@@ -1,0 +1,608 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Gestión de Cuentas por Cobrar y Pagar</title>
+    <!-- SheetJS para parsear Excel -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    <!-- Chart.js para gráficos -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        :root {
+            --primary: #2c3e50;
+            --secondary: #3498db;
+            --light: #ecf0f1;
+            --dark: #34495e;
+            --success: #27ae60;
+            --danger: #e74c3c;
+        }
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            margin: 0;
+            padding: 0;
+            background-color: #f8f9fa;
+            color: #333;
+        }
+        .header {
+            background-color: var(--primary);
+            color: white;
+            padding: 1rem 2rem;
+            text-align: center;
+        }
+        .container {
+            max-width: 1200px;
+            margin: 20px auto;
+            padding: 0 20px;
+        }
+        /* Pestañas */
+        .tabs {
+            display: flex;
+            background-color: var(--light);
+            border-bottom: 2px solid var(--secondary);
+            margin-bottom: 20px;
+        }
+        .tab-btn {
+            background: none;
+            border: none;
+            padding: 12px 24px;
+            cursor: pointer;
+            font-size: 16px;
+            font-weight: bold;
+            color: var(--dark);
+            transition: 0.3s;
+        }
+        .tab-btn:hover {
+            background-color: #d5dbdb;
+        }
+        .tab-btn.active {
+            background-color: var(--secondary);
+            color: white;
+        }
+        .tab-content {
+            display: none;
+            background: white;
+            padding: 20px;
+            border-radius: 5px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+        }
+        .tab-content.active {
+            display: block;
+        }
+        /* Formularios y controles */
+        .upload-area {
+            border: 2px dashed var(--secondary);
+            padding: 40px;
+            text-align: center;
+            border-radius: 10px;
+            background-color: #f4f6f7;
+            margin-bottom: 20px;
+        }
+        .btn {
+            background-color: var(--secondary);
+            color: white;
+            border: none;
+            padding: 10px 20px;
+            cursor: pointer;
+            border-radius: 5px;
+            font-size: 16px;
+        }
+        .btn:hover { background-color: #2980b9; }
+        .filters {
+            display: flex;
+            gap: 15px;
+            margin-bottom: 20px;
+            flex-wrap: wrap;
+            background: var(--light);
+            padding: 15px;
+            border-radius: 5px;
+        }
+        .filters input, .filters select {
+            padding: 8px;
+            border: 1px solid #ccc;
+            border-radius: 4px;
+        }
+        /* Tablas */
+        .table-responsive {
+            overflow-x: auto;
+            margin-bottom: 30px;
+        }
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 10px;
+        }
+        th, td {
+            padding: 12px;
+            text-align: left;
+            border-bottom: 1px solid #ddd;
+        }
+        th {
+            background-color: var(--primary);
+            color: white;
+            cursor: pointer;
+            position: relative;
+        }
+        th:hover { background-color: var(--dark); }
+        th::after {
+            content: ' \21C5'; /* Flechas de ordenamiento */
+            font-size: 0.8em;
+            margin-left: 5px;
+            opacity: 0.5;
+        }
+        tr:hover { background-color: #f1f1f1; }
+        .positive { color: var(--success); font-weight: bold; }
+        .negative { color: var(--danger); font-weight: bold; }
+        /* Alertas y gráficos */
+        .alert {
+            padding: 15px;
+            border-radius: 5px;
+            margin-bottom: 20px;
+            display: none;
+        }
+        .alert-success { background-color: #d4edda; color: #155724; border: 1px solid #c3e6cb; }
+        .alert-danger { background-color: #f8d7da; color: #721c24; border: 1px solid #f5c6cb; }
+        .chart-container {
+            width: 100%;
+            height: 400px;
+            margin-top: 20px;
+            margin-bottom: 40px;
+        }
+    </style>
+</head>
+<body>
+
+    <div class="header">
+        <h1>Sistema Contable: Cuentas por Cobrar y Pagar</h1>
+    </div>
+
+    <div class="container">
+        <!-- Navegación de Pestañas -->
+        <div class="tabs">
+            <button class="tab-btn active" onclick="openTab('tab-carga')">1. Cargue de Datos</button>
+            <button class="tab-btn" onclick="openTab('tab-cxc')" id="btn-cxc" disabled>2. Cuentas por Cobrar (1305)</button>
+            <button class="tab-btn" onclick="openTab('tab-cxp')" id="btn-cxp" disabled>3. Cuentas por Pagar (2205)</button>
+        </div>
+
+        <!-- PESTAÑA 1: CARGUE DE DATOS -->
+        <div id="tab-carga" class="tab-content active">
+            <h2>Carga de Libro Diario</h2>
+            <p>Por favor, suba el archivo Excel del libro diario (ej. <strong>Proforma reporte sic.xlsx</strong>). Todo el procesamiento se realiza localmente en su navegador de forma segura.</p>
+            
+            <div class="upload-area">
+                <input type="file" id="fileInput" accept=".xlsx, .xls, .csv" style="display: none;" onchange="handleFile(event)">
+                <button class="btn" onclick="document.getElementById('fileInput').click()">Seleccionar Archivo Excel</button>
+                <p id="fileName" style="margin-top: 10px; color: #666;"></p>
+            </div>
+
+            <div id="upload-success" class="alert alert-success"></div>
+            <div id="upload-error" class="alert alert-danger"></div>
+        </div>
+
+        <!-- PESTAÑA 2: CUENTAS POR COBRAR -->
+        <div id="tab-cxc" class="tab-content">
+            <h2>Módulo de Cuentas por Cobrar (Cuenta 1305)</h2>
+            
+            <div class="filters">
+                <label>Filtrar Gráfico:</label>
+                <select id="filter-mes-cxc" onchange="updateChartCxC()">
+                    <option value="ALL">Todos los Meses</option>
+                </select>
+                <input type="text" id="filter-nit-cxc" placeholder="Buscar NIT..." oninput="updateChartCxC()">
+                <select id="filter-rango-cxc" onchange="updateChartCxC()">
+                    <option value="ALL">Cualquier Antigüedad</option>
+                    <option value="0-30">0 a 30 días</option>
+                    <option value="31-60">31 a 60 días</option>
+                    <option value="61-90">61 a 90 días</option>
+                    <option value="90+">Más de 90 días</option>
+                </select>
+            </div>
+
+            <div class="chart-container">
+                <canvas id="chartCxC"></canvas>
+            </div>
+
+            <h3>Saldos Pendientes de Cobro (Positivos)</h3>
+            <div class="table-responsive">
+                <table id="table-cxc-pos">
+                    <thead>
+                        <tr>
+                            <th onclick="sortTable('table-cxc-pos', 0, 'string')">NIT</th>
+                            <th onclick="sortTable('table-cxc-pos', 1, 'string')">NOMBRE TERCERO</th>
+                            <th onclick="sortTable('table-cxc-pos', 2, 'number')">SALDO ($)</th>
+                            <th onclick="sortTable('table-cxc-pos', 3, 'number')">TIEMPO (Días)</th>
+                        </tr>
+                    </thead>
+                    <tbody></tbody>
+                </table>
+            </div>
+
+            <h3>Saldos Negativos (A Favor del Cliente)</h3>
+            <div id="cxc-neg-msg" class="alert alert-success" style="display: block;">No se presentan saldos negativos</div>
+            <div class="table-responsive" id="table-container-cxc-neg" style="display: none;">
+                <table id="table-cxc-neg">
+                    <thead>
+                        <tr>
+                            <th onclick="sortTable('table-cxc-neg', 0, 'string')">NIT</th>
+                            <th onclick="sortTable('table-cxc-neg', 1, 'string')">NOMBRE TERCERO</th>
+                            <th onclick="sortTable('table-cxc-neg', 2, 'number')">SALDO ($)</th>
+                            <th onclick="sortTable('table-cxc-neg', 3, 'number')">TIEMPO (Días)</th>
+                        </tr>
+                    </thead>
+                    <tbody></tbody>
+                </table>
+            </div>
+        </div>
+
+        <!-- PESTAÑA 3: CUENTAS POR PAGAR -->
+        <div id="tab-cxp" class="tab-content">
+            <h2>Módulo de Cuentas por Pagar (Cuenta 2205)</h2>
+            
+            <div class="filters">
+                <label>Filtrar Gráfico:</label>
+                <select id="filter-mes-cxp" onchange="updateChartCxP()">
+                    <option value="ALL">Todos los Meses</option>
+                </select>
+                <input type="text" id="filter-nit-cxp" placeholder="Buscar NIT..." oninput="updateChartCxP()">
+                <select id="filter-rango-cxp" onchange="updateChartCxP()">
+                    <option value="ALL">Cualquier Antigüedad</option>
+                    <option value="0-30">0 a 30 días</option>
+                    <option value="31-60">31 a 60 días</option>
+                    <option value="61-90">61 a 90 días</option>
+                    <option value="90+">Más de 90 días</option>
+                </select>
+            </div>
+
+            <div class="chart-container">
+                <canvas id="chartCxP"></canvas>
+            </div>
+
+            <h3>Saldos Pendientes de Pago (Positivos)</h3>
+            <div class="table-responsive">
+                <table id="table-cxp-pos">
+                    <thead>
+                        <tr>
+                            <th onclick="sortTable('table-cxp-pos', 0, 'string')">NIT</th>
+                            <th onclick="sortTable('table-cxp-pos', 1, 'string')">NOMBRE TERCERO</th>
+                            <th onclick="sortTable('table-cxp-pos', 2, 'number')">SALDO ($)</th>
+                            <th onclick="sortTable('table-cxp-pos', 3, 'number')">TIEMPO (Días)</th>
+                        </tr>
+                    </thead>
+                    <tbody></tbody>
+                </table>
+            </div>
+
+            <h3>Saldos Negativos (A Favor de la Empresa)</h3>
+            <div id="cxp-neg-msg" class="alert alert-success" style="display: block;">No se presentan saldos negativos</div>
+            <div class="table-responsive" id="table-container-cxp-neg" style="display: none;">
+                <table id="table-cxp-neg">
+                    <thead>
+                        <tr>
+                            <th onclick="sortTable('table-cxp-neg', 0, 'string')">NIT</th>
+                            <th onclick="sortTable('table-cxp-neg', 1, 'string')">NOMBRE TERCERO</th>
+                            <th onclick="sortTable('table-cxp-neg', 2, 'number')">SALDO ($)</th>
+                            <th onclick="sortTable('table-cxp-neg', 3, 'number')">TIEMPO (Días)</th>
+                        </tr>
+                    </thead>
+                    <tbody></tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // --- ESTADO GLOBAL ---
+        let globalData = [];
+        let dataCxC = []; // Cuentas por Cobrar
+        let dataCxP = []; // Cuentas por Pagar
+        let chartCxC_instance = null;
+        let chartCxP_instance = null;
+
+        const REQUIRED_COLUMNS = ['DIA', 'MES', 'AÑO', 'FECHA', 'DOCUMENTO', 'CONSECUTIVO', 'NOMBRE TERCERO', 'NIT', 'DV', 'REGIMEN', 'CONCEPTO TRANSACCIÓN', 'CÓDIGO', 'NOMBRE CUENTA', 'CUENTA', 'DEBITO', 'CREDITO'];
+
+        // --- GESTIÓN DE PESTAÑAS ---
+        function openTab(tabId) {
+            document.querySelectorAll('.tab-content').forEach(t => t.classList.remove('active'));
+            document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+            document.getElementById(tabId).classList.add('active');
+            event.currentTarget.classList.add('active');
+        }
+
+        // --- PROCESAMIENTO DE EXCEL ---
+        function handleFile(e) {
+            const file = e.target.files[0];
+            if (!file) return;
+
+            document.getElementById('fileName').innerText = `Procesando: ${file.name}...`;
+            hideAlerts();
+
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                try {
+                    const data = new Uint8Array(e.target.result);
+                    const workbook = XLSX.read(data, {type: 'array', cellDates: true});
+                    const firstSheetName = workbook.SheetNames[0];
+                    const worksheet = workbook.Sheets[firstSheetName];
+                    const json = XLSX.utils.sheet_to_json(worksheet, { defval: "" });
+
+                    if (json.length === 0) throw new Error("El archivo está vacío.");
+
+                    // Normalizar nombres de columnas para validación
+                    const fileCols = Object.keys(json[0]).map(k => k.trim().toUpperCase());
+                    const missingCols = REQUIRED_COLUMNS.filter(col => !fileCols.includes(col));
+                    
+                    if (missingCols.length > 0) {
+                        throw new Error(`Faltan las siguientes columnas requeridas: ${missingCols.join(', ')}`);
+                    }
+
+                    // Guardar y normalizar data
+                    globalData = json.map(row => {
+                        let normalizedRow = {};
+                        for (let key in row) {
+                            normalizedRow[key.trim().toUpperCase()] = row[key];
+                        }
+                        // Forzar numéricos
+                        normalizedRow['DEBITO'] = parseFloat(normalizedRow['DEBITO']) || 0;
+                        normalizedRow['CREDITO'] = parseFloat(normalizedRow['CREDITO']) || 0;
+                        return normalizedRow;
+                    });
+
+                    // Procesar Módulos
+                    processCxC();
+                    processCxP();
+
+                    // Habilitar pestañas
+                    document.getElementById('btn-cxc').disabled = false;
+                    document.getElementById('btn-cxp').disabled = false;
+
+                    showSuccess(`¡Cargue exitoso! Se procesaron ${globalData.length} registros del libro diario.`);
+                } catch (error) {
+                    showError("Error procesando el archivo: " + error.message);
+                }
+            };
+            reader.readAsArrayBuffer(file);
+        }
+
+        // --- LÓGICA DE NEGOCIO ---
+        // Calcula días entre una fecha dada y hoy
+        function calculateDaysFrom(dateVal) {
+            if (!dateVal) return 0;
+            const recordDate = new Date(dateVal);
+            const today = new Date();
+            const diffTime = Math.abs(today - recordDate);
+            return Math.floor(diffTime / (1000 * 60 * 60 * 24));
+        }
+
+        function processAccount(accountPrefix, calculateBalanceFn) {
+            const filtered = globalData.filter(row => String(row['CUENTA']).startsWith(accountPrefix));
+            const grouped = {};
+
+            filtered.forEach(row => {
+                const nit = String(row['NIT']).trim();
+                if (!grouped[nit]) {
+                    grouped[nit] = {
+                        NIT: nit,
+                        NOMBRE: row['NOMBRE TERCERO'],
+                        MESES: new Set(),
+                        DEBITO: 0,
+                        CREDITO: 0,
+                        MIN_FECHA: row['FECHA']
+                    };
+                }
+                
+                grouped[nit].DEBITO += row['DEBITO'];
+                grouped[nit].CREDITO += row['CREDITO'];
+                grouped[nit].MESES.add(String(row['MES']));
+                
+                // Buscar fecha más antigua
+                if (new Date(row['FECHA']) < new Date(grouped[nit].MIN_FECHA)) {
+                    grouped[nit].MIN_FECHA = row['FECHA'];
+                }
+            });
+
+            // Convertir a array y calcular saldos
+            return Object.values(grouped).map(item => {
+                const saldo = calculateBalanceFn(item.DEBITO, item.CREDITO);
+                const tiempo = calculateDaysFrom(item.MIN_FECHA);
+                return { ...item, SALDO: saldo, TIEMPO: tiempo, MESES: Array.from(item.MESES) };
+            }).filter(item => Math.abs(item.SALDO) > 0.01); // Excluir saldos en 0 (con margen de redondeo)
+        }
+
+        function processCxC() {
+            // CxC (1305): Saldo = Débito - Crédito
+            dataCxC = processAccount('1305', (d, c) => d - c);
+            renderTables(dataCxC, 'cxc');
+            populateMonthFilter(dataCxC, 'filter-mes-cxc');
+            updateChartCxC();
+        }
+
+        function processCxP() {
+            // CxP (2205): Saldo = Crédito - Débito
+            dataCxP = processAccount('2205', (d, c) => c - d);
+            renderTables(dataCxP, 'cxp');
+            populateMonthFilter(dataCxP, 'filter-mes-cxp');
+            updateChartCxP();
+        }
+
+        // --- RENDERIZADO DE TABLAS ---
+        const formatMoney = (num) => '$' + num.toLocaleString('es-CO', {minimumFractionDigits: 2, maximumFractionDigits: 2});
+
+        function renderTables(data, type) {
+            const posTable = document.querySelector(`#table-${type}-pos tbody`);
+            const negTable = document.querySelector(`#table-${type}-neg tbody`);
+            const negContainer = document.getElementById(`table-container-${type}-neg`);
+            const negMsg = document.getElementById(`${type}-neg-msg`);
+            
+            posTable.innerHTML = '';
+            negTable.innerHTML = '';
+
+            let hasNegatives = false;
+
+            data.forEach(row => {
+                const tr = `<tr>
+                    <td>${row.NIT}</td>
+                    <td>${row.NOMBRE}</td>
+                    <td class="${row.SALDO > 0 ? 'positive' : 'negative'}">${formatMoney(row.SALDO)}</td>
+                    <td>${row.TIEMPO}</td>
+                </tr>`;
+
+                if (row.SALDO > 0) {
+                    posTable.innerHTML += tr;
+                } else {
+                    negTable.innerHTML += tr;
+                    hasNegatives = true;
+                }
+            });
+
+            if (hasNegatives) {
+                negContainer.style.display = 'block';
+                negMsg.style.display = 'none';
+            } else {
+                negContainer.style.display = 'none';
+                negMsg.style.display = 'block';
+            }
+        }
+
+        // --- ORDENAMIENTO DE TABLAS ---
+        const sortDirections = {};
+        function sortTable(tableId, colIndex, type) {
+            const table = document.getElementById(tableId);
+            const tbody = table.tBodies[0];
+            const rows = Array.from(tbody.querySelectorAll("tr"));
+            
+            const dir = sortDirections[`${tableId}-${colIndex}`] === 'asc' ? 'desc' : 'asc';
+            sortDirections[`${tableId}-${colIndex}`] = dir;
+
+            rows.sort((a, b) => {
+                let valA = a.cells[colIndex].innerText.trim();
+                let valB = b.cells[colIndex].innerText.trim();
+
+                if (type === 'number') {
+                    valA = parseFloat(valA.replace(/[^0-9.-]+/g,""));
+                    valB = parseFloat(valB.replace(/[^0-9.-]+/g,""));
+                } else {
+                    valA = valA.toLowerCase();
+                    valB = valB.toLowerCase();
+                }
+
+                if (valA < valB) return dir === 'asc' ? -1 : 1;
+                if (valA > valB) return dir === 'asc' ? 1 : -1;
+                return 0;
+            });
+
+            tbody.append(...rows);
+        }
+
+        // --- GRÁFICOS (Chart.js) ---
+        function populateMonthFilter(data, selectId) {
+            const select = document.getElementById(selectId);
+            const months = new Set();
+            data.forEach(d => d.MESES.forEach(m => months.add(m)));
+            
+            select.innerHTML = '<option value="ALL">Todos los Meses</option>';
+            Array.from(months).sort().forEach(m => {
+                if(m && m !== 'undefined') {
+                    select.innerHTML += `<option value="${m}">${m}</option>`;
+                }
+            });
+        }
+
+        function filterChartData(data, mes, nit, rango) {
+            return data.filter(d => {
+                const matchMes = mes === 'ALL' || d.MESES.includes(mes);
+                const matchNit = nit === '' || d.NIT.includes(nit) || d.NOMBRE.toLowerCase().includes(nit.toLowerCase());
+                
+                let matchRango = true;
+                if (rango !== 'ALL') {
+                    if (rango === '0-30') matchRango = d.TIEMPO <= 30;
+                    else if (rango === '31-60') matchRango = d.TIEMPO > 30 && d.TIEMPO <= 60;
+                    else if (rango === '61-90') matchRango = d.TIEMPO > 60 && d.TIEMPO <= 90;
+                    else if (rango === '90+') matchRango = d.TIEMPO > 90;
+                }
+                
+                return matchMes && matchNit && matchRango && d.SALDO > 0; // Gráficos solo para saldos pendientes
+            });
+        }
+
+        function renderScatterChart(ctxId, data, title, instanceVar) {
+            const ctx = document.getElementById(ctxId).getContext('2d');
+            
+            const chartData = data.map(d => ({
+                x: d.TIEMPO,
+                y: d.SALDO,
+                nombre: d.NOMBRE,
+                nit: d.NIT
+            }));
+
+            if (instanceVar) instanceVar.destroy();
+
+            return new Chart(ctx, {
+                type: 'scatter',
+                data: {
+                    datasets: [{
+                        label: 'Saldo vs Antigüedad',
+                        data: chartData,
+                        backgroundColor: 'rgba(52, 152, 219, 0.6)',
+                        borderColor: 'rgba(41, 128, 185, 1)',
+                        pointRadius: 6,
+                        pointHoverRadius: 8
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        title: { display: true, text: title, font: { size: 16 } },
+                        tooltip: {
+                            callbacks: {
+                                label: function(context) {
+                                    const raw = context.raw;
+                                    return `${raw.nombre} (NIT: ${raw.nit}) | Días: ${raw.x} | Saldo: ${formatMoney(raw.y)}`;
+                                }
+                            }
+                        }
+                    },
+                    scales: {
+                        x: { title: { display: true, text: 'Antigüedad (Días)' }, beginAtZero: true },
+                        y: { title: { display: true, text: 'Saldo Pendiente ($)' }, beginAtZero: true }
+                    }
+                }
+            });
+        }
+
+        function updateChartCxC() {
+            const mes = document.getElementById('filter-mes-cxc').value;
+            const nit = document.getElementById('filter-nit-cxc').value;
+            const rango = document.getElementById('filter-rango-cxc').value;
+            
+            const filteredData = filterChartData(dataCxC, mes, nit, rango);
+            chartCxC_instance = renderScatterChart('chartCxC', filteredData, 'Cuentas por Cobrar (Saldos > 0)', chartCxC_instance);
+        }
+
+        function updateChartCxP() {
+            const mes = document.getElementById('filter-mes-cxp').value;
+            const nit = document.getElementById('filter-nit-cxp').value;
+            const rango = document.getElementById('filter-rango-cxp').value;
+            
+            const filteredData = filterChartData(dataCxP, mes, nit, rango);
+            chartCxP_instance = renderScatterChart('chartCxP', filteredData, 'Cuentas por Pagar (Saldos > 0)', chartCxP_instance);
+        }
+
+        // --- UTILIDADES UI ---
+        function showSuccess(msg) {
+            const el = document.getElementById('upload-success');
+            el.innerText = msg;
+            el.style.display = 'block';
+        }
+        function showError(msg) {
+            const el = document.getElementById('upload-error');
+            el.innerText = msg;
+            el.style.display = 'block';
+        }
+        function hideAlerts() {
+            document.getElementById('upload-success').style.display = 'none';
+            document.getElementById('upload-error').style.display = 'none';
+        }
+    </script>
+</body>
+</html>
